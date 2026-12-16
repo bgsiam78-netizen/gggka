@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Panel - Live Entries</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: #0b0f17;
+      color: #f3f6fc;
+      padding: 20px;
+      min-height: 100vh;
+    }
+    .container { max-width: 820px; margin: 0 auto; }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: #141b29;
+      border: 1px solid rgba(255,255,255,0.08);
+      padding: 16px 20px;
+      border-radius: 14px;
+      margin-bottom: 18px;
+    }
+    .title { font-size: 18px; font-weight: 700; color: #f5ce33; }
+    .badge {
+      background: rgba(34, 197, 94, 0.16);
+      color: #4ade80;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .btn {
+      background: #ef4444;
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .list { display: grid; gap: 12px; }
+    .card {
+      background: #141b29;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 14px;
+      padding: 15px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .meta { font-size: 12px; color: #9aa7bd; margin-bottom: 6px; }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      margin-right: 8px;
+      background: rgba(245, 206, 51, 0.15);
+      color: #f5ce33;
+    }
+    .creds { font-size: 15px; line-height: 1.6; }
+    .creds strong { color: #93c5fd; }
+    .actions { display: flex; gap: 8px; }
+    .copy-btn {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .del-btn {
+      background: rgba(239, 68, 68, 0.18);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .empty {
+      text-align: center;
+      padding: 40px 20px;
+      color: #8b98b0;
+      background: #141b29;
+      border-radius: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <div class="title">ADMIN LIVE PANEL</div>
+        <div style="font-size: 12px; color: #9aa7bd; margin-top: 4px;">
+          Total Entries: <span id="totalCount">0</span>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <span class="badge">● LIVE SYNC</span>
+        <button class="btn" id="clearAllBtn">Clear All</button>
+      </div>
+    </div>
+
+    <div id="entriesList" class="list">
+      <div class="empty">Waiting for incoming login / register data...</div>
+    </div>
+  </div>
+
+  <script>
+    const BASE_DB_URL = "https://hacar-573eb-default-rtdb.firebaseio.com/submissions";
+    const entriesList = document.getElementById("entriesList");
+    const totalCount = document.getElementById("totalCount");
+    const clearAllBtn = document.getElementById("clearAllBtn");
+
+    function renderEntries(data) {
+      if (!data) {
+        totalCount.textContent = "0";
+        entriesList.innerHTML = `<div class="empty">No entries found yet.</div>`;
+        return;
+      }
+
+      const items = Object.entries(data)
+        .map(([id, item]) => ({ id, ...item }))
+        .reverse();
+
+      totalCount.textContent = String(items.length);
+
+      entriesList.innerHTML = items.map((item) => `
+        <div class="card">
+          <div>
+            <div class="meta">
+              <span class="tag">${item.type || "LOGIN"}</span>
+              <span>${item.time || ""}</span>
+            </div>
+            <div class="creds">
+              Phone: <strong>${item.phone || "-"}</strong><br/>
+              Password: <strong>${item.password || "-"}</strong>
+              ${item.inviteCode ? `<br/>Invite: <strong>${item.inviteCode}</strong>` : ""}
+            </div>
+          </div>
+          <div class="actions">
+            <button class="copy-btn" onclick="copyEntry('${item.phone || ""}', '${item.password || ""}')">Copy</button>
+            <button class="del-btn" onclick="deleteEntry('${item.id}')">Delete</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function fetchEntries() {
+      try {
+        const res = await fetch(`${BASE_DB_URL}.json`);
+        const data = await res.json();
+        renderEntries(data);
+      } catch (err) {
+        console.error("Load error:", err);
+      }
+    }
+
+    window.copyEntry = function (phone, password) {
+      const text = `Phone: ${phone} | Password: ${password}`;
+      navigator.clipboard?.writeText(text);
+    };
+
+    window.deleteEntry = async function (id) {
+      await fetch(`${BASE_DB_URL}/${id}.json`, { method: "DELETE" });
+      fetchEntries();
+    };
+
+    clearAllBtn.addEventListener("click", async () => {
+      await fetch(`${BASE_DB_URL}.json`, { method: "DELETE" });
+      fetchEntries();
+    });
+
+    fetchEntries();
+    setInterval(fetchEntries, 2000);
+  </script>
+</body>
+</html>
